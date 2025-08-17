@@ -736,7 +736,7 @@ class PlantDummyMoisture(PlantDummyStatus):
         return ATTR_MOISTURE
 
 
-class PlantDummyWatering(PlantDummyStatus):
+class PlantDummyLastWatering(PlantDummyStatus):
     """Dummy sensor"""
 
     def __init__(
