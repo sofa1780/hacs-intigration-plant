@@ -103,12 +103,14 @@ async def async_setup_entry(
     pcurm = PlantCurrentMoisture(hass, entry, plant)
     pcurt = PlantCurrentTemperature(hass, entry, plant)
     pcurh = PlantCurrentHumidity(hass, entry, plant)
+    plasw = PlantLastWatering(hass, entry, plant)
     plant_sensors = [
         pcurb,
         pcurc,
         pcurm,
         pcurt,
         pcurh,
+        plasw,
     ]
     async_add_entities(plant_sensors)
     hass.data[DOMAIN][entry.entry_id][ATTR_SENSORS] = plant_sensors
@@ -118,6 +120,7 @@ async def async_setup_entry(
         conductivity=pcurc,
         illuminance=pcurb,
         humidity=pcurh,
+        watering=plasw,
     )
 
     # Create and add the integral-entities
@@ -391,6 +394,28 @@ class PlantCurrentMoisture(PlantCurrentStatus):
     def device_class(self) -> str:
         """Device class"""
         return ATTR_MOISTURE
+
+
+class PlantLastWatering(PlantCurrentStatus):
+    """Entity class for the duration since last watering"""
+
+    def __init__(
+        self, hass: HomeAssistant, config: ConfigEntry, plantdevice: Entity
+    ) -> None:
+        """Initialize the sensor"""
+        self._attr_name = (
+            f"{config.data[FLOW_PLANT_INFO][ATTR_NAME]} {READING_WATERING}"
+        )
+        self._attr_unique_id = f"{config.entry_id}-last-watering"
+        self._attr_icon = ICON_WATERING
+        self._attr_native_unit_of_measurement = UnitOfTime.DAYS
+
+        super().__init__(hass, config, plantdevice)
+
+    @property
+    def device_class(self) -> str:
+        """Device class"""
+        return ATTR_DURATION
 
 
 class PlantCurrentTemperature(PlantCurrentStatus):
