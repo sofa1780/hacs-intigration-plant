@@ -48,6 +48,7 @@ from .const import (
     ATTR_SENSORS,
     DATA_UPDATED,
     DEFAULT_LUX_TO_PPFD,
+    ATTR_DURATION,
     DOMAIN,
     DOMAIN_SENSOR,
     FLOW_PLANT_INFO,
@@ -63,6 +64,7 @@ from .const import (
     ICON_MOISTURE,
     ICON_PPFD,
     ICON_TEMPERATURE,
+    ICON_WATERING,
     READING_CONDUCTIVITY,
     READING_DLI,
     READING_HUMIDITY,
@@ -70,6 +72,7 @@ from .const import (
     READING_MOISTURE,
     READING_PPFD,
     READING_TEMPERATURE,
+    READING_WATERING,
     UNIT_CONDUCTIVITY,
     UNIT_DLI,
     UNIT_PPFD,
@@ -731,6 +734,33 @@ class PlantDummyMoisture(PlantDummyStatus):
     def device_class(self) -> str:
         """Device class"""
         return ATTR_MOISTURE
+
+
+class PlantDummyWatering(PlantDummyStatus):
+    """Dummy sensor"""
+
+    def __init__(
+        self, hass: HomeAssistant, config: ConfigEntry, plantdevice: Entity
+    ) -> None:
+        """Init the dummy sensor"""
+        self._attr_name = (
+            f"Dummy {config.data[FLOW_PLANT_INFO][ATTR_NAME]} {READING_WATERING}"
+        )
+        self._attr_unique_id = f"{config.entry_id}-dummy-last-watering"
+        self._attr_icon = ICON_WATERING
+        self._attr_native_unit_of_measurement = ATTR_DURATION
+        self._attr_native_value = random.randint(1, 7)
+
+        super().__init__(hass, config, plantdevice)
+
+    async def async_update(self) -> None:
+        """Give out a dummy value"""
+        self._attr_native_value = random.randint(1, 7)
+
+    @property
+    def device_class(self) -> str:
+        """Device class"""
+        return ATTR_DURATION
 
 
 class PlantDummyTemperature(PlantDummyStatus):
