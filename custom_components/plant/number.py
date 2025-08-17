@@ -14,6 +14,7 @@ from homeassistant.const import (
     PERCENTAGE,
     STATE_UNKNOWN,
     UnitOfTemperature,
+    UnitOfTime,
 )
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
@@ -32,6 +33,7 @@ from .const import (
     ATTR_MAX,
     ATTR_MIN,
     ATTR_MOISTURE,
+    ATTR_WATERING,
     ATTR_PLANT,
     ATTR_THRESHOLDS,
     CONF_MAX_CONDUCTIVITY,
@@ -40,12 +42,14 @@ from .const import (
     CONF_MAX_ILLUMINANCE,
     CONF_MAX_MOISTURE,
     CONF_MAX_TEMPERATURE,
+    CONF_MAX_WATERING,
     CONF_MIN_CONDUCTIVITY,
     CONF_MIN_DLI,
     CONF_MIN_HUMIDITY,
     CONF_MIN_ILLUMINANCE,
     CONF_MIN_MOISTURE,
     CONF_MIN_TEMPERATURE,
+    CONF_MIN_WATERING,
     DATA_UPDATED,
     DEFAULT_MAX_CONDUCTIVITY,
     DEFAULT_MAX_DLI,
@@ -53,12 +57,14 @@ from .const import (
     DEFAULT_MAX_ILLUMINANCE,
     DEFAULT_MAX_MOISTURE,
     DEFAULT_MAX_TEMPERATURE,
+    DEFAULT_MAX_WATERING,
     DEFAULT_MIN_CONDUCTIVITY,
     DEFAULT_MIN_DLI,
     DEFAULT_MIN_HUMIDITY,
     DEFAULT_MIN_ILLUMINANCE,
     DEFAULT_MIN_MOISTURE,
     DEFAULT_MIN_TEMPERATURE,
+    DEFAULT_MIN_WATERING,
     DOMAIN,
     FLOW_PLANT_INFO,
     FLOW_PLANT_LIMITS,
@@ -68,12 +74,14 @@ from .const import (
     ICON_ILLUMINANCE,
     ICON_MOISTURE,
     ICON_TEMPERATURE,
+    ICON_WATERING,
     READING_CONDUCTIVITY,
     READING_DLI,
     READING_HUMIDITY,
     READING_ILLUMINANCE,
     READING_MOISTURE,
     READING_TEMPERATURE,
+    READING_WATERING,
     UNIT_CONDUCTIVITY,
     UNIT_DLI,
 )
@@ -89,6 +97,8 @@ async def async_setup_entry(
     plant = hass.data[DOMAIN][entry.entry_id][ATTR_PLANT]
     pmaxm = PlantMaxMoisture(hass, entry, plant)
     pminm = PlantMinMoisture(hass, entry, plant)
+    pmaxw = PlantMaxWatering(hass, entry, plant)
+    pminw = PlantMinWatering(hass, entry, plant)
     pmaxt = PlantMaxTemperature(hass, entry, plant)
     pmint = PlantMinTemperature(hass, entry, plant)
     pmaxb = PlantMaxIlluminance(hass, entry, plant)
@@ -103,6 +113,8 @@ async def async_setup_entry(
     number_entities = [
         pmaxm,
         pminm,
+        pmaxw,
+        pminw,
         pmaxt,
         pmint,
         pmaxb,
@@ -120,6 +132,8 @@ async def async_setup_entry(
     plant.add_thresholds(
         max_moisture=pmaxm,
         min_moisture=pminm,
+        max_watering=pmaxw,
+        min_watering=pminw,
         max_temperature=pmaxt,
         min_temperature=pmint,
         max_illuminance=pmaxb,
@@ -309,6 +323,58 @@ class PlantMinMoisture(PlantMinMax):
     @property
     def device_class(self):
         return f"{ATTR_MOISTURE} threshold"
+
+
+class PlantMaxWatering(PlantMinMax):
+    """Entity class for max watering threshold"""
+
+    def __init__(
+        self, hass: HomeAssistant, config: ConfigEntry, plantdevice: Entity
+    ) -> None:
+        """Initialize the component."""
+        self._attr_name = (
+            f"{config.data[FLOW_PLANT_INFO][ATTR_NAME]} {ATTR_MAX} {READING_WATERING}"
+        )
+        self._default_value = config.data[FLOW_PLANT_INFO][FLOW_PLANT_LIMITS].get(
+            CONF_MAX_WATERING, DEFAULT_MAX_WATERING
+        )
+        self._attr_unique_id = f"{config.entry_id}-max-watering"
+        self._attr_native_unit_of_measurement = UnitOfTime.DAYS
+        self._attr_native_max_value = 100
+        self._attr_native_min_value = 0
+        self._attr_native_step = 1
+        self._attr_icon = ICON_WATERING
+        super().__init__(hass, config, plantdevice)
+
+    @property
+    def device_class(self):
+        return f"{ATTR_WATERING} threshold"
+
+
+class PlantMinWatering(PlantMinMax):
+    """Entity class for min watering threshold"""
+
+    def __init__(
+        self, hass: HomeAssistant, config: ConfigEntry, plantdevice: Entity
+    ) -> None:
+        """Initialize the Plant component."""
+        self._attr_name = (
+            f"{config.data[FLOW_PLANT_INFO][ATTR_NAME]} {ATTR_MIN} {READING_WATERING}"
+        )
+        self._default_value = config.data[FLOW_PLANT_INFO][FLOW_PLANT_LIMITS].get(
+            CONF_MIN_WATERING, DEFAULT_MIN_WATERING
+        )
+        self._attr_unique_id = f"{config.entry_id}-min-watering"
+        super().__init__(hass, config, plantdevice)
+        self._attr_native_unit_of_measurement = UnitOfTime.DAYS
+        self._attr_native_max_value = 100
+        self._attr_native_min_value = 0
+        self._attr_native_step = 1
+        self._attr_icon = ICON_WATERING
+
+    @property
+    def device_class(self):
+        return f"{ATTR_WATERING} threshold"
 
 
 class PlantMaxTemperature(PlantMinMax):
