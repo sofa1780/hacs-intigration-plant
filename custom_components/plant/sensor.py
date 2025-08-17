@@ -48,7 +48,7 @@ from .const import (
     ATTR_SENSORS,
     DATA_UPDATED,
     DEFAULT_LUX_TO_PPFD,
-    ATTR_DURATION,
+    ATTR_WATERING,
     DOMAIN,
     DOMAIN_SENSOR,
     FLOW_PLANT_INFO,
@@ -95,6 +95,7 @@ async def async_setup_entry(
             PlantDummyIlluminance(hass, entry, plant),
             PlantDummyConductivity(hass, entry, plant),
             PlantDummyHumidity(hass, entry, plant),
+            PlantDummyLastWatering(hass, entry, plant),
         ]
         async_add_entities(sensor_entities)
 
@@ -407,15 +408,33 @@ class PlantLastWatering(PlantCurrentStatus):
             f"{config.data[FLOW_PLANT_INFO][ATTR_NAME]} {READING_WATERING}"
         )
         self._attr_unique_id = f"{config.entry_id}-last-watering"
+        self._external_sensor = config.data[FLOW_PLANT_INFO].get(FLOW_SENSOR_MOISTURE)
         self._attr_icon = ICON_WATERING
         self._attr_native_unit_of_measurement = UnitOfTime.DAYS
+        # self._attr_device_class = SensorDeviceClass.DURATION
 
         super().__init__(hass, config, plantdevice)
 
     @property
     def device_class(self) -> str:
         """Device class"""
-        return ATTR_DURATION
+        return SensorDeviceClass.DURATION
+
+    @callback
+    def state_changed(self, entity_id: str, new_state: str) -> None:
+        """Run on every update to allow for changes from the GUI and service call"""
+        if not self.hass.states.get(self.entity_id):
+            return
+        if self.external_sensor != entity_id:
+            return
+
+        if isinstance(self._attr_native_value, (str, int, float)):
+            old_state = float(self._attr_native_value)
+            cur_state = float(new_state.state)
+
+            self._attr_native_value = cur_state - abs(old_state)
+        else:
+            self._attr_native_value = 0
 
 
 class PlantCurrentTemperature(PlantCurrentStatus):
@@ -773,7 +792,7 @@ class PlantDummyLastWatering(PlantDummyStatus):
         )
         self._attr_unique_id = f"{config.entry_id}-dummy-last-watering"
         self._attr_icon = ICON_WATERING
-        self._attr_native_unit_of_measurement = ATTR_DURATION
+        self._attr_native_unit_of_measurement = UnitOfTime.DAYS
         self._attr_native_value = random.randint(1, 7)
 
         super().__init__(hass, config, plantdevice)
@@ -785,7 +804,7 @@ class PlantDummyLastWatering(PlantDummyStatus):
     @property
     def device_class(self) -> str:
         """Device class"""
-        return ATTR_DURATION
+        return SensorDeviceClass.DURATION
 
 
 class PlantDummyTemperature(PlantDummyStatus):
