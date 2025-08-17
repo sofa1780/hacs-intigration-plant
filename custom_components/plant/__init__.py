@@ -45,6 +45,7 @@ from .const import (
     ATTR_METERS,
     ATTR_MIN,
     ATTR_MOISTURE,
+    ATTR_WATERING,
     ATTR_PLANT,
     ATTR_SENSOR,
     ATTR_SENSORS,
@@ -59,6 +60,7 @@ from .const import (
     FLOW_HUMIDITY_TRIGGER,
     FLOW_ILLUMINANCE_TRIGGER,
     FLOW_MOISTURE_TRIGGER,
+    FLOW_WATERING_TRIGGER,
     FLOW_PLANT_INFO,
     FLOW_TEMPERATURE_TRIGGER,
     OPB_DISPLAY_PID,
@@ -80,8 +82,8 @@ PLATFORMS = [Platform.NUMBER, Platform.SENSOR]
 # Use this during testing to generate some dummy-sensors
 # to provide random readings for temperature, moisture etc.
 #
-SETUP_DUMMY_SENSORS = False
-USE_DUMMY_SENSORS = False
+SETUP_DUMMY_SENSORS = True
+USE_DUMMY_SENSORS = True
 
 # Removed.
 # Have not been used for a long time
@@ -242,7 +244,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
                         ),
                     },
                     blocking=False,
-                    limit=30,
+                    # Limit is not a valid keyword
+                    # limit=30,
                 )
 
     return True
@@ -367,12 +370,15 @@ class PlantDevice(Entity):
         self.min_humidity = None
         self.max_dli = None
         self.min_dli = None
+        self.max_watering = None
+        self.min_watering = None
 
         self.sensor_moisture = None
         self.sensor_temperature = None
         self.sensor_conductivity = None
         self.sensor_illuminance = None
         self.sensor_humidity = None
+        self.sensor_watering = None
 
         self.dli = None
         self.micro_dli = None
@@ -385,6 +391,7 @@ class PlantDevice(Entity):
         self.temperature_status = None
         self.humidity_status = None
         self.dli_status = None
+        self.watering_status = None
 
     @property
     def entity_category(self) -> None:
@@ -437,6 +444,11 @@ class PlantDevice(Entity):
         return self._config.options.get(FLOW_MOISTURE_TRIGGER, True)
 
     @property
+    def watering_trigger(self) -> bool:
+        """Whether we will generate alarms based on watering"""
+        return self._config.options.get(FLOW_WATERING_TRIGGER, True)
+
+    @property
     def conductivity_trigger(self) -> bool:
         """Whether we will generate alarms based on conductivity"""
         return self._config.options.get(FLOW_CONDUCTIVITY_TRIGGER, True)
@@ -456,6 +468,7 @@ class PlantDevice(Entity):
             f"{ATTR_HUMIDITY}_status": self.humidity_status,
             f"{ATTR_DLI}_status": self.dli_status,
             f"{ATTR_SPECIES}_original": self.species,
+            f"{ATTR_WATERING}_status": self.watering_status,
         }
         return attributes
 
@@ -515,6 +528,14 @@ class PlantDevice(Entity):
                 ATTR_UNIT_OF_MEASUREMENT: self.dli.unit_of_measurement,
                 ATTR_SENSOR: self.dli.entity_id,
             },
+            ATTR_WATERING: {
+                ATTR_MAX: self.max_watering.state,
+                ATTR_MIN: self.min_watering.state,
+                ATTR_CURRENT: STATE_UNAVAILABLE,
+                ATTR_ICON: self.sensor_watering.icon,
+                ATTR_UNIT_OF_MEASUREMENT: self.sensor_watering.unit_of_measurement,
+                ATTR_SENSOR: self.sensor_watering.entity_id,
+            },
         }
         if self.dli.state and self.dli.state != STATE_UNKNOWN:
             response[ATTR_DLI][ATTR_CURRENT] = float(self.dli.state)
@@ -531,12 +552,14 @@ class PlantDevice(Entity):
             self.max_illuminance,
             self.max_moisture,
             self.max_temperature,
+            self.max_watering,
             self.min_conductivity,
             self.min_dli,
             self.min_humidity,
             self.min_illuminance,
             self.min_moisture,
             self.min_temperature,
+            self.min_watering,
         ]
 
     @property
@@ -548,6 +571,7 @@ class PlantDevice(Entity):
             self.sensor_illuminance,
             self.sensor_moisture,
             self.sensor_temperature,
+            self.sensor_watering,
         ]
 
     @property
@@ -584,6 +608,8 @@ class PlantDevice(Entity):
         min_humidity: Entity | None,
         max_dli: Entity | None,
         min_dli: Entity | None,
+        max_watering: Entity | None,
+        min_watering: Entity | None,
     ) -> None:
         """Add the threshold entities"""
         self.max_moisture = max_moisture
@@ -598,6 +624,8 @@ class PlantDevice(Entity):
         self.min_humidity = min_humidity
         self.max_dli = max_dli
         self.min_dli = min_dli
+        self.max_watering = max_watering
+        self.min_watering = min_watering
 
     def add_sensors(
         self,
@@ -606,6 +634,7 @@ class PlantDevice(Entity):
         conductivity: Entity | None,
         illuminance: Entity | None,
         humidity: Entity | None,
+        watering: Entity | None,
     ) -> None:
         """Add the sensor entities"""
         self.sensor_moisture = moisture
@@ -613,6 +642,7 @@ class PlantDevice(Entity):
         self.sensor_conductivity = conductivity
         self.sensor_illuminance = illuminance
         self.sensor_humidity = humidity
+        self.sensor_watering = watering
 
     def add_dli(
         self,
@@ -653,6 +683,27 @@ class PlantDevice(Entity):
                         new_state = STATE_PROBLEM
                 else:
                     self.moisture_status = STATE_OK
+
+        if self.sensor_watering is not None:
+            watering = getattr(
+                self._hass.states.get(self.sensor_watering.entity_id), "state", None
+            )
+            if (
+                watering is not None
+                and watering != STATE_UNKNOWN
+                and watering != STATE_UNAVAILABLE
+            ):
+                known_state = True
+                if float(watering) < float(self.min_watering.state):
+                    self.watering_status = STATE_LOW
+                    if self.watering_trigger:
+                        new_state = STATE_PROBLEM
+                elif float(watering) > float(self.max_watering.state):
+                    self.watering_status = STATE_HIGH
+                    if self.watering_trigger:
+                        new_state = STATE_PROBLEM
+                else:
+                    self.watering_status = STATE_OK
 
         if self.sensor_conductivity is not None:
             conductivity = getattr(
